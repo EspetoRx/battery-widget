@@ -38,8 +38,6 @@
 "No battery information" = "No battery information";
 "Show/Hide Panel" = "Show/Hide Panel";
 "Refresh Now" = "Refresh Now";
-"Lowest battery" = "Lowest battery";
-"Menu Bar Device" = "Menu Bar Device";
 "Sign in…" = "Sign in…";
 "Sign out of iCloud" = "Sign out of iCloud";
 "Settings…" = "Settings…";
@@ -62,7 +60,6 @@
 "30 minutes" = "30 minutes";
 "1 hour" = "1 hour";
 "Last update" = "Last update";
-"Device" = "Device";
 "Launch at login" = "Launch at login";
 "Takes effect the next time you sign in to macOS." = "Takes effect the next time you sign in to macOS.";
 "Version" = "Version";

@@ -72,15 +72,6 @@ struct SettingsView: View {
             }
 
             Section {
-                Picker(
-                    NSLocalizedString("Device", comment: "Menu bar device setting"),
-                    selection: $settings.menuBarDeviceID
-                ) {
-                    Text("Lowest battery").tag(Optional<String>.none)
-                    ForEach(store.devices) { device in
-                        Text(device.name).tag(Optional(device.id))
-                    }
-                }
                 Toggle(
                     NSLocalizedString("Launch at login", comment: "General setting"),
                     isOn: $settings.launchAtLogin

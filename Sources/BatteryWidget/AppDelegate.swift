@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let actions = makeActions()
         panelController = PanelController(store: store, settings: settings, actions: actions)
-        statusController = StatusItemController(store: store, settings: settings, actions: actions)
+        statusController = StatusItemController(store: store, actions: actions)
         statusController.install()
 
         store.loadCache()

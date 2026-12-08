@@ -38,8 +38,6 @@
 "No battery information" = "Sem informação de bateria";
 "Show/Hide Panel" = "Mostrar/ocultar painel";
 "Refresh Now" = "Atualizar agora";
-"Lowest battery" = "Menor bateria";
-"Menu Bar Device" = "Dispositivo na barra de menus";
 "Sign in…" = "Entrar…";
 "Sign out of iCloud" = "Sair do iCloud";
 "Settings…" = "Ajustes…";
@@ -62,7 +60,6 @@
 "30 minutes" = "30 minutos";
 "1 hour" = "1 hora";
 "Last update" = "Última atualização";
-"Device" = "Dispositivo";
 "Launch at login" = "Iniciar no login";
 "Takes effect the next time you sign in to macOS." = "Passa a valer no próximo login no macOS.";
 "Version" = "Versão";

@@ -47,10 +47,10 @@ de desenvolvedor.
   dispositivo para selecionar e centralizar.
 - **Localização atual ou última conhecida**, com horário, precisão em metros e selo de dado
   desatualizado.
-- **Menu bar** com a bateria do dispositivo crítico (ou do dispositivo escolhido), com cores
-  verde/laranja/vermelho.
-- **Ajustes**: conta, intervalo de atualização, dispositivo da barra, tamanho, opacidade,
-  sempre no topo, iniciar no login e idioma do sistema.
+- **Menu bar** com a bateria do dispositivo selecionado no painel (ou do dispositivo de menor
+  bateria antes de haver seleção), com cores verde/laranja/vermelho.
+- **Ajustes**: conta, intervalo de atualização, tamanho, opacidade, sempre no topo, iniciar no
+  login e idioma do sistema.
 - **pt-BR e en**.
 - **Cache local** do último resultado para abrir o painel mesmo offline.
 - **Sem telemetria, sem analytics, sem servidor próprio.**
@@ -257,8 +257,8 @@ security delete-generic-password \
 4. Se aparecer **“Confiar neste navegador”**, aceite.
 5. Assim que o iCloud definir os cookies de sessão, a janela fecha, os cookies vão para o
    Keychain e o painel carrega seus dispositivos.
-6. Em **Ajustes**, escolha qual dispositivo aparece na barra de menus (por padrão, o de menor
-   bateria).
+6. Clique em um dispositivo no painel; a barra de menus passa a mostrar a bateria dele (sem
+   seleção, mostra o dispositivo de menor bateria).
 
 > **Passkey:** a Apple bloqueia WebAuthn/passkey em navegadores embutidos. Isso é uma
 > limitação do `WKWebView`, não do BatteryWidget. O login por senha + 2FA funciona.
@@ -283,7 +283,9 @@ guarda apenas os cookies de sessão, no Keychain.
 ### Barra de menus
 
 - **Clique esquerdo:** mostra/oculta o painel.
-- **Clique direito:** menu com atualizar, dispositivo da barra, entrar/sair, ajustes e sair.
+- **Clique direito:** menu com atualizar, entrar/sair, ajustes e sair.
+- **Bateria:** a do dispositivo selecionado no painel; sem seleção, a do dispositivo de menor
+  bateria. O tooltip mostra o nome e os detalhes.
 - **Cores:** verde > 40%, laranja 20–40%, vermelho < 20%.
 - Sem conta conectada, o item mostra um ícone de conta com interrogação.
 
@@ -296,7 +298,6 @@ guarda apenas os cookies de sessão, no Keychain.
 | Sempre no topo | Alterna o nível da janela entre flutuante e normal |
 | Opacidade | 50% a 100% |
 | Intervalo de atualização | 1 min a 1 hora (mínimo 60 s) |
-| Dispositivo | Qual dispositivo aparece na barra de menus |
 | Iniciar no login | Cria um LaunchAgent em `~/Library/LaunchAgents` |
 | Versão | Versão e build do bundle |
 

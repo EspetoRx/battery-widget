@@ -33,7 +33,6 @@ final class AppSettings: ObservableObject {
         static let panelOpacity = "panelOpacity"
         static let alwaysOnTop = "alwaysOnTop"
         static let panelSize = "panelSize"
-        static let menuBarDeviceID = "menuBarDeviceID"
     }
 
     private let defaults = UserDefaults.standard
@@ -54,16 +53,6 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(panelSize.rawValue, forKey: Keys.panelSize) }
     }
 
-    @Published var menuBarDeviceID: String? {
-        didSet {
-            if let menuBarDeviceID {
-                defaults.set(menuBarDeviceID, forKey: Keys.menuBarDeviceID)
-            } else {
-                defaults.removeObject(forKey: Keys.menuBarDeviceID)
-            }
-        }
-    }
-
     @Published var launchAtLogin: Bool {
         didSet { LoginItem.setEnabled(launchAtLogin) }
     }
@@ -74,7 +63,6 @@ final class AppSettings: ObservableObject {
         self.panelOpacity = defaults.object(forKey: Keys.panelOpacity) as? Double ?? 0.96
         self.alwaysOnTop = defaults.object(forKey: Keys.alwaysOnTop) as? Bool ?? true
         self.panelSize = PanelSize(rawValue: defaults.string(forKey: Keys.panelSize) ?? "") ?? .medium
-        self.menuBarDeviceID = defaults.string(forKey: Keys.menuBarDeviceID)
         self.launchAtLogin = LoginItem.isEnabled
     }
 }

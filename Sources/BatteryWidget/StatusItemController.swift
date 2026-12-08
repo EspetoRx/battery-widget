@@ -6,14 +6,12 @@ import Combine
 final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let store: DeviceStore
-    private let settings: AppSettings
     private let actions: PanelActions
     private var cancellables = Set<AnyCancellable>()
 
-    init(store: DeviceStore, settings: AppSettings, actions: PanelActions) {
+    init(store: DeviceStore, actions: PanelActions) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.store = store
-        self.settings = settings
         self.actions = actions
         super.init()
     }
@@ -39,7 +37,7 @@ final class StatusItemController: NSObject {
             }
             .store(in: &cancellables)
 
-        settings.$menuBarDeviceID
+        store.$selectedDeviceID
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 Task { @MainActor in self?.update() }
@@ -49,12 +47,10 @@ final class StatusItemController: NSObject {
         update()
     }
 
+    /// The status item mirrors the device selected in the panel, falling back
+    /// to the lowest battery when there is no selection yet.
     private var menuBarDevice: AppleDevice? {
-        if let id = settings.menuBarDeviceID,
-           let device = store.devices.first(where: { $0.id == id }) {
-            return device
-        }
-        return store.lowestBatteryDevice
+        store.selectedDevice ?? store.lowestBatteryDevice
     }
 
     private func update() {
@@ -148,41 +144,6 @@ final class StatusItemController: NSObject {
 
         menu.addItem(.separator())
 
-        let deviceMenu = NSMenu()
-        let automatic = NSMenuItem(
-            title: NSLocalizedString("Lowest battery", comment: "Menu bar device option"),
-            action: #selector(selectMenuBarDevice(_:)),
-            keyEquivalent: ""
-        )
-        automatic.target = self
-        automatic.state = settings.menuBarDeviceID == nil ? .on : .off
-        deviceMenu.addItem(automatic)
-
-        if !store.devices.isEmpty {
-            deviceMenu.addItem(.separator())
-            for device in store.devices {
-                let item = NSMenuItem(
-                    title: device.name,
-                    action: #selector(selectMenuBarDevice(_:)),
-                    keyEquivalent: ""
-                )
-                item.target = self
-                item.representedObject = device.id
-                item.state = settings.menuBarDeviceID == device.id ? .on : .off
-                deviceMenu.addItem(item)
-            }
-        }
-
-        let deviceItem = NSMenuItem(
-            title: NSLocalizedString("Menu Bar Device", comment: "Menu item"),
-            action: nil,
-            keyEquivalent: ""
-        )
-        deviceItem.submenu = deviceMenu
-        menu.addItem(deviceItem)
-
-        menu.addItem(.separator())
-
         if store.needsLogin {
             let signIn = NSMenuItem(
                 title: NSLocalizedString("Sign in…", comment: "Menu item"),
@@ -228,9 +189,4 @@ final class StatusItemController: NSObject {
     @objc private func signOut() { actions.signOut() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func quit() { NSApp.terminate(nil) }
-
-    @objc private func selectMenuBarDevice(_ sender: NSMenuItem) {
-        settings.menuBarDeviceID = sender.representedObject as? String
-        update()
-    }
 }
