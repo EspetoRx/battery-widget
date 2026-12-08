@@ -1,7 +1,7 @@
 import Foundation
 
 /// A per-user LaunchAgent is used instead of SMAppService because the app can be
-/// installed anywhere (Homebrew prefix, ~/Applications) and is ad-hoc signed.
+/// installed anywhere (Homebrew prefix, /Applications) and is ad-hoc signed.
 enum LoginItem {
     static let label = "dev.lucascarvalho.BatteryWidget"
 

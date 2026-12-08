@@ -116,7 +116,7 @@ profile.
 |---|---|
 | `make app` | Compila em release, monta e assina o `.app` |
 | `make run` | Compila e abre o app |
-| `make install` | Compila e copia para `~/Applications` |
+| `make install` | Compila e copia para `/Applications` |
 | `make test` | Roda os testes unitários |
 | `make icon` | Regenera `Resources/AppIcon.icns` |
 | `make clean` | Remove `.build/` e `build/` |
@@ -168,23 +168,25 @@ Keychain, mas:
 
 ```bash
 make install
-open ~/Applications/BatteryWidget.app
+open /Applications/BatteryWidget.app
 ```
 
 O `make install` compila e copia o bundle com `ditto` para:
 
 ```
-~/Applications/BatteryWidget.app
+/Applications/BatteryWidget.app
 ```
 
-Não precisa de `sudo`.
+Em contas administradoras o `/Applications` já é gravável. Se não for, use
+`make install INSTALL_DIR="$HOME/Applications"` (ou `sudo make install`) e ajuste os
+caminhos abaixo.
 
 ### Opção 2: copiar um build já feito
 
 ```bash
-mkdir -p ~/Applications
-ditto build/BatteryWidget.app ~/Applications/BatteryWidget.app
-open ~/Applications/BatteryWidget.app
+mkdir -p /Applications
+ditto build/BatteryWidget.app /Applications/BatteryWidget.app
+open /Applications/BatteryWidget.app
 ```
 
 ### Opção 3: Homebrew (opcional, requer uma tag)
@@ -226,9 +228,9 @@ brew upgrade battery-widget
 O app roda como agente (`LSUIElement`): **não aparece no Dock**. Ele fica na barra de menus.
 Para abrir:
 
-- Finder → sua pasta pessoal → Applications → BatteryWidget; ou
+- Finder → Applications → BatteryWidget; ou
 - Spotlight → “BatteryWidget”; ou
-- `open ~/Applications/BatteryWidget.app`.
+- `open /Applications/BatteryWidget.app`.
 
 ### Desinstalar
 
@@ -530,8 +532,8 @@ device in your Apple Account, using the private Find My web service.
 git clone https://github.com/EspetoRx/battery-widget.git
 cd battery-widget
 make app                 # build/BatteryWidget.app
-make install             # copies to ~/Applications
-open ~/Applications/BatteryWidget.app
+make install             # copies to /Applications
+open /Applications/BatteryWidget.app
 ```
 
 Or run it in place with `make run`.

@@ -1,5 +1,7 @@
 .PHONY: build app run test clean install uninstall icon
 
+INSTALL_DIR ?= /Applications
+
 build:
 	swift build
 
@@ -16,12 +18,12 @@ clean:
 	rm -rf .build build
 
 install: app
-	mkdir -p "$(HOME)/Applications"
-	ditto build/BatteryWidget.app "$(HOME)/Applications/BatteryWidget.app"
-	@echo "Installed to ~/Applications/BatteryWidget.app"
+	mkdir -p "$(INSTALL_DIR)"
+	ditto build/BatteryWidget.app "$(INSTALL_DIR)/BatteryWidget.app"
+	@echo "Installed to $(INSTALL_DIR)/BatteryWidget.app"
 
 uninstall:
-	rm -rf "$(HOME)/Applications/BatteryWidget.app"
+	rm -rf "$(INSTALL_DIR)/BatteryWidget.app"
 
 icon:
 	./scripts/make-icon.sh
