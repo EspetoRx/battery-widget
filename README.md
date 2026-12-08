@@ -395,7 +395,7 @@ executável atual e é atualizado automaticamente se o caminho mudar.
 | “Nunca atualizado” | Nenhum refresh bem-sucedido ainda | Faça login e clique em atualizar |
 | Lista vazia | Conta sem dispositivos ou Buscar desativado | Confira a conta e o Buscar no iCloud |
 | Mapa vazio | Nenhum dispositivo reporta localização | Normal para Macs sem Wi-Fi/localização ou aparelhos desligados |
-| Keychain pede senha / acesso negado | Assinatura ad-hoc mudou após rebuild | `security delete-generic-password -s dev.lucascarvalho.BatteryWidget.session -a icloud` e faça login de novo |
+| Keychain pede senha / acesso negado | Assinatura ad-hoc mudou após rebuild | O app tenta substituir o item automaticamente; se ainda falhar, rode `security delete-generic-password -s dev.lucascarvalho.BatteryWidget.session -a icloud` e faça login de novo |
 | Bateria “—” | Dispositivo não reporta nível | Normal para alguns acessórios e aparelhos offline |
 | Item sumiu da barra | Barra cheia ou app fechado | Reabra o app; ajuste a barra de menus |
 | `swift: command not found` | Command Line Tools ausentes | `xcode-select --install` |
