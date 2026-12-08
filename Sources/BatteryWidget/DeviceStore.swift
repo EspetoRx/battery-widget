@@ -1,6 +1,7 @@
 import BatteryWidgetCore
 import Combine
 import Foundation
+import os
 
 @MainActor
 final class DeviceStore: ObservableObject {
@@ -15,6 +16,11 @@ final class DeviceStore: ObservableObject {
     private let snapshotStore: SnapshotStore
     private let sessionStore: SessionStore
     private var hasLoadedCache = false
+
+    private static let logger = Logger(
+        subsystem: "dev.lucascarvalho.BatteryWidget",
+        category: "DeviceStore"
+    )
 
     init(
         coordinator: RefreshCoordinator = RefreshCoordinator(),
@@ -78,24 +84,32 @@ final class DeviceStore: ObservableObject {
         } catch let error as FindMyError {
             switch error {
             case .notAuthenticated:
+                Self.logger.info("no stored session; sign-in required")
                 needsLogin = true
                 errorMessage = nil
             case .sessionExpired:
+                // Keep the stored cookies: if Apple only throttled the request,
+                // a later revalidation can still recover without a full web
+                // sign-in. The panel offers a sign-in button instead of
+                // reopening the login window on every transient failure.
+                Self.logger.error("session rejected by Apple after revalidation")
                 needsLogin = true
                 errorMessage = nil
-                await coordinator.clearSession()
             case .noFindMeService:
+                Self.logger.error("Find My is not available for this account")
                 errorMessage = NSLocalizedString(
                     "Find My is not available for this account.",
                     comment: "Find My disabled"
                 )
             default:
+                Self.logger.error("refresh failed: \(String(describing: error), privacy: .public)")
                 errorMessage = NSLocalizedString(
                     "Could not refresh. Check your connection and try again.",
                     comment: "Generic refresh error"
                 )
             }
         } catch {
+            Self.logger.error("refresh failed: \(String(describing: error), privacy: .public)")
             errorMessage = NSLocalizedString(
                 "Could not refresh. Check your connection and try again.",
                 comment: "Generic refresh error"

@@ -154,6 +154,21 @@ public struct CookieData: Codable, Sendable, Equatable {
     public var headerFragment: String {
         "\(name)=\(value)"
     }
+
+    /// Rebuilds the cookie for `URLSession`'s in-memory cookie storage.
+    public var httpCookie: HTTPCookie? {
+        var properties: [HTTPCookiePropertyKey: Any] = [
+            .name: name,
+            .value: value,
+            .domain: domain,
+            .path: path,
+            .secure: isSecure ? "TRUE" : "FALSE"
+        ]
+        if let expiresAt {
+            properties[.expires] = expiresAt
+        }
+        return HTTPCookie(properties: properties)
+    }
 }
 
 public struct Session: Codable, Sendable, Equatable {
@@ -181,9 +196,48 @@ public struct Session: Codable, Sendable, Equatable {
     }
 
     public var cookieHeader: String {
-        cookies
-            .filter { !$0.value.isEmpty }
+        activeCookies()
             .map(\.headerFragment)
             .joined(separator: "; ")
+    }
+
+    /// Cookies that may still be sent. Expired cookies are dropped, and an
+    /// identical cookie (same name, domain and path) keeps its last value.
+    /// Cookies with the same name but different paths are kept: that is how
+    /// HTTP scoping works.
+    public func activeCookies(now: Date = .now) -> [CookieData] {
+        var byKey: [String: CookieData] = [:]
+        for cookie in cookies where !cookie.value.isEmpty {
+            if let expiry = cookie.expiresAt, expiry <= now {
+                continue
+            }
+            byKey[Self.key(cookie)] = cookie
+        }
+        return byKey.values.sorted { ($0.name, $0.domain, $0.path) < ($1.name, $1.domain, $1.path) }
+    }
+
+    /// Merges cookies returned by Apple with the stored session. A newer cookie
+    /// with the same name/domain/path replaces the old one.
+    public func merging(_ newCookies: [CookieData], now: Date = .now) -> Session {
+        var byKey: [String: CookieData] = [:]
+        for cookie in cookies {
+            byKey[Self.key(cookie)] = cookie
+        }
+        for cookie in newCookies {
+            byKey[Self.key(cookie)] = cookie
+        }
+
+        var copy = self
+        copy.cookies = byKey.values
+            .filter { cookie in
+                guard let expiry = cookie.expiresAt else { return true }
+                return expiry > now
+            }
+            .sorted { ($0.name, $0.domain, $0.path) < ($1.name, $1.domain, $1.path) }
+        return copy
+    }
+
+    private static func key(_ cookie: CookieData) -> String {
+        "\(cookie.name)|\(cookie.domain)|\(cookie.path)"
     }
 }

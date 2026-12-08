@@ -113,7 +113,112 @@ final class DeviceMapperTests: XCTestCase {
         ])
         XCTAssertEqual(
             session.cookieHeader,
-            "X-APPLE-WEBAUTH-USER=123; X-APPLE-WEBAUTH-TOKEN=abc"
+            "X-APPLE-WEBAUTH-TOKEN=abc; X-APPLE-WEBAUTH-USER=123"
         )
+    }
+
+    func testCookieHeaderDropsExpiredAndDuplicateCookies() {
+        let session = Session(cookies: [
+            CookieData(
+                name: "X-APPLE-WEBAUTH-TOKEN",
+                value: "expired",
+                domain: ".icloud.com",
+                path: "/",
+                expiresAt: Date(timeIntervalSinceNow: -60)
+            ),
+            CookieData(
+                name: "X-APPLE-WEBAUTH-TOKEN",
+                value: "fresh",
+                domain: ".icloud.com",
+                path: "/"
+            ),
+            CookieData(
+                name: "X-APPLE-WEBAUTH-USER",
+                value: "user",
+                domain: ".icloud.com",
+                path: "/"
+            )
+        ])
+
+        XCTAssertEqual(
+            session.cookieHeader,
+            "X-APPLE-WEBAUTH-TOKEN=fresh; X-APPLE-WEBAUTH-USER=user"
+        )
+    }
+
+    func testMergingReplacesRotatedCookie() {
+        let session = Session(cookies: [
+            CookieData(
+                name: "X-APPLE-WEBAUTH-TOKEN",
+                value: "old",
+                domain: ".icloud.com",
+                path: "/"
+            )
+        ])
+
+        let merged = session.merging([
+            CookieData(
+                name: "X-APPLE-WEBAUTH-TOKEN",
+                value: "new",
+                domain: ".icloud.com",
+                path: "/"
+            ),
+            CookieData(
+                name: "X-APPLE-WEBAUTH-HSA-TRUST",
+                value: "trust",
+                domain: ".icloud.com",
+                path: "/"
+            )
+        ])
+
+        XCTAssertEqual(merged.cookies.count, 2)
+        XCTAssertTrue(merged.cookieHeader.contains("X-APPLE-WEBAUTH-TOKEN=new"))
+        XCTAssertFalse(merged.cookieHeader.contains("=old"))
+    }
+
+    func testActiveCookiesKeepsSameNameOnDifferentPaths() {
+        let session = Session(cookies: [
+            CookieData(
+                name: "X-APPLE-WEBAUTH-TOKEN",
+                value: "root",
+                domain: ".icloud.com",
+                path: "/"
+            ),
+            CookieData(
+                name: "X-APPLE-WEBAUTH-TOKEN",
+                value: "findme",
+                domain: ".icloud.com",
+                path: "/fmipservice"
+            )
+        ])
+
+        XCTAssertEqual(
+            session.cookieHeader,
+            "X-APPLE-WEBAUTH-TOKEN=root; X-APPLE-WEBAUTH-TOKEN=findme"
+        )
+    }
+
+    func testMergingDropsExpiredCookies() {
+        let session = Session(cookies: [
+            CookieData(
+                name: "X-APPLE-WEBAUTH-USER",
+                value: "user",
+                domain: ".icloud.com",
+                path: "/"
+            )
+        ])
+
+        let merged = session.merging([
+            CookieData(
+                name: "X-APPLE-DS-WEB-SESSION-TOKEN",
+                value: "old",
+                domain: ".icloud.com",
+                path: "/",
+                expiresAt: Date(timeIntervalSinceNow: -60)
+            )
+        ])
+
+        XCTAssertEqual(merged.cookies.count, 1)
+        XCTAssertEqual(merged.cookies.first?.name, "X-APPLE-WEBAUTH-USER")
     }
 }

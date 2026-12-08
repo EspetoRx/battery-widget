@@ -328,7 +328,8 @@ executável atual e é atualizado automaticamente se o caminho mudar.
 
 - O login usa um `WKWebsiteDataStore` **não persistente**; os cookies são copiados para o
   Keychain e o webview é descartado.
-- A sessão é validada a cada hora ou quando o app abre.
+- A sessão é validada a cada 30 minutos ou quando o app abre. Se o Buscar responder
+  `401/421/450` (host ou token rotacionado), o app revalida e tenta de novo antes de pedir login.
 - `refreshClient` é a mesma chamada usada pelo iCloud.com e pelo `pyicloud`; não há
   `initClient` no fluxo.
 - Bateria `-1`/ausente vira “desconhecida”, nunca `0%`.
@@ -387,7 +388,8 @@ executável atual e é atualizado automaticamente se o caminho mudar.
 |---|---|---|
 | “O app não abre” / Gatekeeper | `.app` copiado de download | System Settings → Privacy & Security → “Open Anyway”, ou compile localmente |
 | Passkey não funciona | WebAuthn bloqueado no `WKWebView` | Use e-mail + senha + 2FA |
-| “Sem conta conectada” após o login | Cookies ainda não definidos ou `validate` falhou | Aguarde o iCloud terminar de carregar; feche e reabra o app; faça login de novo |
+| “Sem conta conectada” após o login | Cookies ainda não definidos ou `validate` falhou | Aguarde o iCloud terminar de carregar; a janela só fecha depois que a Apple confirma a sessão; se persistir, faça login de novo |
+| A conta “desconecta” sozinha | `421/450` transitório, host do Buscar rotacionado, duas cópias do app abertas ou rebuild com assinatura ad-hoc diferente | O app já revalida e repete uma vez; feche cópias duplicadas; após rebuild pode ser preciso um novo login |
 | “O Buscar não está disponível para esta conta.” | Buscar desativado ou conta sem configuração | Ative o Buscar em Ajustes no iPhone/Mac e conclua a configuração em icloud.com |
 | “Não foi possível atualizar…” | Rede, sessão expirada ou API mudou | Verifique a conexão; saia e entre de novo; veja os logs |
 | “Nunca atualizado” | Nenhum refresh bem-sucedido ainda | Faça login e clique em atualizar |
@@ -402,8 +404,11 @@ executável atual e é atualizado automaticamente se o caminho mudar.
 ### Ver logs
 
 ```bash
-log stream --predicate 'process == "BatteryWidget"' --level debug
+log stream --predicate 'subsystem == "dev.lucascarvalho.BatteryWidget"' --level debug
 ```
+
+Os logs mostram o status HTTP de `validate`/`refresh` e os nomes (nunca os valores) dos cookies
+armazenados. Isso ajuda a distinguir sessão expirada de bloqueio temporário da Apple.
 
 ### Apagar a sessão e começar do zero
 
@@ -535,10 +540,11 @@ Or run it in place with `make run`.
 inside `WKWebView`; choose “Use Password” if offered. The app never sees your password and
 stores only the session cookies, in the Keychain.
 
-**Caveats:** Find My is an unofficial Apple service and may change or break. The app is
-ad-hoc signed, not notarized, and not sandboxed. It is not a WidgetKit widget and there is no
-iOS or App Store build. After rebuilding, macOS may require you to sign in again. Use at your
-own risk.
+**Caveats:** Find My is an unofficial Apple service and may change or break. When Apple rotates
+the Find My host or returns a transient `421/450`, the app revalidates and retries once before
+asking you to sign in again. The app is ad-hoc signed, not notarized, and not sandboxed. It is
+not a WidgetKit widget and there is no iOS or App Store build. After rebuilding, macOS may
+require you to sign in again. Use at your own risk.
 
 **Homebrew:** `Formula/battery-widget.rb` is a source-build template. It needs a `v1.0.0` tag
 and a matching SHA-256 before `brew install --formula ./Formula/battery-widget.rb` works.

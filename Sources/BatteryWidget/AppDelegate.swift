@@ -18,6 +18,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Two copies sharing the same Keychain item will rotate Apple's session
+        // cookies against each other and make the account look disconnected.
+        if let bundleID = Bundle.main.bundleIdentifier {
+            let currentPID = ProcessInfo.processInfo.processIdentifier
+            let others = NSRunningApplication
+                .runningApplications(withBundleIdentifier: bundleID)
+                .filter { $0.processIdentifier != currentPID }
+            if let existing = others.first {
+                existing.activate(options: [.activateAllWindows])
+                NSApp.terminate(nil)
+                return
+            }
+        }
+
         NSApp.setActivationPolicy(.accessory)
         LoginItem.refreshIfEnabled()
 
@@ -38,14 +52,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         startTicker()
         observeWake()
 
-        // When a saved session expires mid-run, ask for a new sign-in right away.
+        // A first-time sign-in should open the login window right away. An
+        // expired session does not: transient 421/450 responses are common and
+        // reopening the web view on every refresh made the app feel like it was
+        // constantly signing out. The panel's "Sign in" button handles that.
         store.$needsLogin
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] needsLogin in
                 Task { @MainActor in
-                    if needsLogin {
-                        self?.presentLogin()
+                    guard needsLogin, let self else { return }
+                    if self.sessionStore.load() == nil {
+                        self.presentLogin()
                     }
                 }
             }

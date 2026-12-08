@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 public enum SessionStoreError: LocalizedError {
     case encoding(Error)
@@ -21,6 +22,11 @@ public enum SessionStoreError: LocalizedError {
 public struct SessionStore: Sendable {
     private let service: String
     private let account: String
+
+    private static let logger = Logger(
+        subsystem: "dev.lucascarvalho.BatteryWidget",
+        category: "SessionStore"
+    )
 
     public init(
         service: String = "dev.lucascarvalho.BatteryWidget.session",
@@ -48,30 +54,48 @@ public struct SessionStore: Sendable {
             throw SessionStoreError.encoding(error)
         }
 
-        SecItemDelete(baseQuery as CFDictionary)
+        // Update the payload in place first. Deleting the item before adding it
+        // again would destroy a valid session whenever the new write fails
+        // (for example while the login keychain is locked).
+        var status = SecItemUpdate(
+            baseQuery as CFDictionary,
+            [kSecValueData: data] as CFDictionary
+        )
 
-        var query = baseQuery
-        query[kSecValueData] = data
-        query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-
-        var status = SecItemAdd(query as CFDictionary, nil)
-        if status == errSecDuplicateItem {
-            let values: [CFString: Any] = [
-                kSecValueData: data,
-                kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            ]
-            status = SecItemUpdate(
-                baseQuery as CFDictionary,
-                values as CFDictionary
+        if status == errSecAuthFailed || status == errSecInteractionNotAllowed {
+            // The app was rebuilt/re-signed (common with ad-hoc builds), so the
+            // old item's ACL no longer matches. Replace the item instead of
+            // leaving the account permanently disconnected.
+            Self.logger.info(
+                "keychain update denied with status \(status, privacy: .public); replacing item"
             )
+            let deleteStatus = SecItemDelete(baseQuery as CFDictionary)
+            if deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound {
+                status = errSecItemNotFound
+            }
         }
-        if status == errSecParam || status == errSecDecode {
-            // Some keychain configurations do not accept kSecAttrAccessible.
-            query.removeValue(forKey: kSecAttrAccessible)
+
+        if status == errSecItemNotFound {
+            var query = baseQuery
+            query[kSecValueData] = data
+            query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+
             status = SecItemAdd(query as CFDictionary, nil)
+            if status == errSecDuplicateItem {
+                status = SecItemUpdate(
+                    baseQuery as CFDictionary,
+                    [kSecValueData: data] as CFDictionary
+                )
+            }
+            if status == errSecParam || status == errSecDecode {
+                // Some keychain configurations do not accept kSecAttrAccessible.
+                query.removeValue(forKey: kSecAttrAccessible)
+                status = SecItemAdd(query as CFDictionary, nil)
+            }
         }
 
         guard status == errSecSuccess else {
+            Self.logger.error("keychain save failed with status \(status, privacy: .public)")
             throw SessionStoreError.keychain(status)
         }
     }
@@ -84,6 +108,11 @@ public struct SessionStore: Sendable {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         guard status == errSecSuccess, let data = item as? Data else {
+            if status != errSecItemNotFound {
+                Self.logger.info(
+                    "keychain load returned status \(status, privacy: .public)"
+                )
+            }
             return nil
         }
 

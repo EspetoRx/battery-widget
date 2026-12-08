@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public enum FindMyError: LocalizedError, Sendable, Equatable {
     case notAuthenticated
@@ -29,29 +30,53 @@ public enum FindMyError: LocalizedError, Sendable, Equatable {
     }
 }
 
+public struct FindMyResult: Sendable {
+    public var devices: [FindMyDevice]
+    public var session: Session
+
+    public init(devices: [FindMyDevice], session: Session) {
+        self.devices = devices
+        self.session = session
+    }
+}
+
 /// Minimal client for the private Find My web service used by iCloud.com.
 /// This is not a public Apple API and can change without notice.
+///
+/// Cookies are kept in the ephemeral `URLSession` cookie storage so Apple's
+/// `Set-Cookie` rotations are captured automatically. In particular, the
+/// Find My host and its `X-APPLE-WEBAUTH-*` tokens can rotate during a session.
 public struct FindMyClient: @unchecked Sendable {
     private let session: URLSession
+    private let cookieStorage: HTTPCookieStorage
+
+    private static let logger = Logger(
+        subsystem: "dev.lucascarvalho.BatteryWidget",
+        category: "FindMy"
+    )
 
     private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+        + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
 
     public init(session: URLSession? = nil) {
         if let session {
             self.session = session
+            self.cookieStorage = session.configuration.httpCookieStorage ?? .shared
         } else {
             let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpCookieStorage = nil
-            configuration.httpShouldSetCookies = false
             configuration.timeoutIntervalForRequest = 20
             configuration.timeoutIntervalForResource = 30
             configuration.waitsForConnectivity = false
+            configuration.httpShouldSetCookies = true
+            configuration.httpCookieAcceptPolicy = .always
+            // `.ephemeral` provides an in-memory cookie storage, so tokens are
+            // never written to disk by URLSession.
+            self.cookieStorage = configuration.httpCookieStorage ?? .shared
             self.session = URLSession(configuration: configuration)
         }
     }
 
-    /// Validates the web session and resolves the Find My service URL.
+    /// Validates the web session and resolves the current Find My service URL.
     public func validate(_ session: Session) async throws -> Session {
         guard let url = URL(string: "https://setup.icloud.com/setup/ws/1/validate") else {
             throw FindMyError.invalidResponse
@@ -60,10 +85,13 @@ public struct FindMyClient: @unchecked Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = Data("null".utf8)
-        addHeaders(to: &request, cookies: session.cookies)
+        addHeaders(to: &request)
+        seedCookies(session.cookies, for: url)
 
         let (data, response) = try await perform(request)
-        try Self.check(response: response, data: data)
+        try Self.check(response: response, data: data, operation: "validate")
+
+        var updated = collectCookies(into: session)
 
         let decoded: ValidateResponse
         do {
@@ -76,18 +104,21 @@ public struct FindMyClient: @unchecked Sendable {
             throw FindMyError.noFindMeService
         }
 
-        var updated = session
         updated.findmeURL = findmeURL
         updated.dsid = decoded.dsInfo?.dsid?.value ?? session.dsid
         updated.accountName = decoded.dsInfo?.appleId
             ?? decoded.dsInfo?.fullName
             ?? session.accountName
         updated.validatedAt = .now
+
+        Self.logger.info(
+            "validate ok; \(updated.cookies.count, privacy: .public) cookies stored [\(updated.cookies.map(\.name).sorted().joined(separator: ","), privacy: .public)]"
+        )
         return updated
     }
 
     /// Refreshes the device list, including battery and last known location.
-    public func fetchDevices(_ session: Session) async throws -> [FindMyDevice] {
+    public func fetchDevices(_ session: Session) async throws -> FindMyResult {
         guard let findmeURL = session.findmeURL else {
             throw FindMyError.noFindMeService
         }
@@ -96,11 +127,13 @@ public struct FindMyClient: @unchecked Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(RefreshRequest())
-        addHeaders(to: &request, cookies: session.cookies)
+        addHeaders(to: &request)
+        seedCookies(session.cookies, for: url)
 
         let (data, response) = try await perform(request)
-        try Self.check(response: response, data: data)
+        try Self.check(response: response, data: data, operation: "refresh")
 
+        let updated = collectCookies(into: session)
         let decoded: RefreshResponse
         do {
             decoded = try JSONDecoder().decode(RefreshResponse.self, from: data)
@@ -108,10 +141,37 @@ public struct FindMyClient: @unchecked Sendable {
             throw FindMyError.decoding(error.localizedDescription)
         }
 
-        return decoded.content ?? []
+        let devices = decoded.content ?? []
+        Self.logger.info(
+            "refresh ok; \(devices.count, privacy: .public) devices, \(updated.cookies.count, privacy: .public) cookies stored"
+        )
+        return FindMyResult(devices: devices, session: updated)
     }
 
-    // MARK: - Helpers
+    // MARK: - Cookies
+
+    private func seedCookies(_ cookies: [CookieData], for url: URL) {
+        // Drop anything left from a previous request so an old token can never
+        // be sent alongside the rotated one.
+        for cookie in cookieStorage.cookies ?? [] where cookie.domain.lowercased().hasSuffix("icloud.com") {
+            cookieStorage.deleteCookie(cookie)
+        }
+
+        // `activeCookies` drops expired entries and collapses exact duplicates.
+        let httpCookies = Session(cookies: cookies).activeCookies().compactMap(\.httpCookie)
+        guard !httpCookies.isEmpty else { return }
+        cookieStorage.setCookies(httpCookies, for: url, mainDocumentURL: nil)
+    }
+
+    private func collectCookies(into session: Session) -> Session {
+        let cookies = (cookieStorage.cookies ?? [])
+            .filter { $0.domain.lowercased().hasSuffix("icloud.com") }
+            .map(CookieData.init(cookie:))
+        guard !cookies.isEmpty else { return session }
+        return session.merging(cookies)
+    }
+
+    // MARK: - Transport
 
     private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
         do {
@@ -123,26 +183,26 @@ public struct FindMyClient: @unchecked Sendable {
         }
     }
 
-    private func addHeaders(to request: inout URLRequest, cookies: [CookieData]) {
+    private func addHeaders(to request: inout URLRequest) {
         request.setValue("https://www.icloud.com", forHTTPHeaderField: "Origin")
         request.setValue("https://www.icloud.com/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-
-        let header = cookies
-            .filter { !$0.value.isEmpty }
-            .map(\.headerFragment)
-            .joined(separator: "; ")
-        if !header.isEmpty {
-            request.setValue(header, forHTTPHeaderField: "Cookie")
-        }
     }
 
-    private static func check(response: URLResponse, data: Data) throws {
+    private static func check(
+        response: URLResponse,
+        data: Data,
+        operation: String
+    ) throws {
         guard let http = response as? HTTPURLResponse else {
             throw FindMyError.invalidResponse
         }
+
+        logger.info(
+            "\(operation, privacy: .public) returned HTTP \(http.statusCode, privacy: .public)"
+        )
 
         switch http.statusCode {
         case 200..<300:
