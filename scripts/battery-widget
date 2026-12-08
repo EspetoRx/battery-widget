@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$ROOT/build/BatteryWidget.app"
+
+if [ ! -d "$APP" ]; then
+  echo "BatteryWidget is not built yet. Run: make app" >&2
+  exit 1
+fi
+
+open -a "$APP"
