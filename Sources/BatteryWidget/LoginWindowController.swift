@@ -4,9 +4,6 @@ import WebKit
 
 @MainActor
 final class LoginWindowController: NSWindowController, WKNavigationDelegate, NSWindowDelegate {
-    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
-
     private let webView: WKWebView
     private let sessionStore: SessionStore
     private let onAuthenticated: @MainActor (Session) -> Void
@@ -24,9 +21,10 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, NSW
         self.onAuthenticated = onAuthenticated
 
         let configuration = WKWebViewConfiguration()
-        // The session lives in the Keychain, so the web view itself does not
-        // need to persist bearer tokens on disk.
-        configuration.websiteDataStore = .nonPersistent()
+        // Use the persistent data store so Apple's "Keep me signed in" and
+        // "Trust this browser" cookies/storage survive reboots and rebuilds,
+        // allowing silent background session renewal without repeated logins.
+        configuration.websiteDataStore = .default()
 
         let webView = WKWebView(
             frame: NSRect(x: 0, y: 0, width: 480, height: 640),
@@ -50,7 +48,7 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, NSW
         window.contentView = webView
         window.delegate = self
         webView.navigationDelegate = self
-        webView.customUserAgent = Self.userAgent
+        webView.customUserAgent = FindMyClient.defaultUserAgent
         webView.allowsBackForwardNavigationGestures = true
     }
 
@@ -73,6 +71,10 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, NSW
 
     private func load() {
         guard let url = URL(string: "https://www.icloud.com/") else { return }
+        window?.subtitle = NSLocalizedString(
+            "Enable “Keep me signed in” and “Trust this browser” to stay connected.",
+            comment: "Login persistence tip"
+        )
         webView.load(URLRequest(url: url))
     }
 
@@ -151,7 +153,10 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, NSW
         }
         lastValidationAt = .now
 
-        let session = Session(cookies: relevant.map(CookieData.init(cookie:)))
+        let session = Session(
+            cookies: relevant.map(CookieData.init(cookie:)),
+            authenticatedAt: .now
+        )
         let store = sessionStore
         isValidating = true
         window?.subtitle = NSLocalizedString(
@@ -242,8 +247,7 @@ final class LoginWindowController: NSWindowController, WKNavigationDelegate, NSW
     }
 }
 
-/// Clears WebKit's on-disk store. Login itself uses a non-persistent store, but
-/// earlier builds or other flows may have left data behind.
+/// Clears WebKit's persistent on-disk store on explicit sign-out.
 enum WebSessionCleaner {
     @MainActor
     static func clear(completion: (() -> Void)? = nil) {

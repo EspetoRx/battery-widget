@@ -4,6 +4,8 @@ import os
 public enum FindMyError: LocalizedError, Sendable, Equatable {
     case notAuthenticated
     case sessionExpired
+    case autoLoginThresholdReached
+    case sessionLifetimeExpired
     case noFindMeService
     case http(Int, String)
     case invalidResponse
@@ -16,6 +18,10 @@ public enum FindMyError: LocalizedError, Sendable, Equatable {
             return "Not signed in to an Apple Account."
         case .sessionExpired:
             return "The iCloud session expired."
+        case .autoLoginThresholdReached:
+            return "Maximum automatic sign-in attempts reached."
+        case .sessionLifetimeExpired:
+            return "The saved session reached its configured lifetime limit."
         case .noFindMeService:
             return "Find My is not available for this account."
         case .http(let status, let body):
@@ -55,7 +61,7 @@ public struct FindMyClient: @unchecked Sendable {
         category: "FindMy"
     )
 
-    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    public static let defaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
 
     public init(session: URLSession? = nil) {
@@ -188,7 +194,7 @@ public struct FindMyClient: @unchecked Sendable {
         request.setValue("https://www.icloud.com/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("*/*", forHTTPHeaderField: "Accept")
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.defaultUserAgent, forHTTPHeaderField: "User-Agent")
     }
 
     private static func check(

@@ -178,6 +178,9 @@ public struct Session: Codable, Sendable, Equatable {
     public var accountName: String?
     public var savedAt: Date
     public var validatedAt: Date?
+    /// Timestamp of the last interactive sign-in by the user. Preserved across
+    /// silent token renewals and cookie rotations.
+    public var authenticatedAt: Date?
 
     public init(
         cookies: [CookieData],
@@ -185,7 +188,8 @@ public struct Session: Codable, Sendable, Equatable {
         findmeURL: URL? = nil,
         accountName: String? = nil,
         savedAt: Date = .now,
-        validatedAt: Date? = nil
+        validatedAt: Date? = nil,
+        authenticatedAt: Date? = nil
     ) {
         self.cookies = cookies
         self.dsid = dsid
@@ -193,12 +197,31 @@ public struct Session: Codable, Sendable, Equatable {
         self.accountName = accountName
         self.savedAt = savedAt
         self.validatedAt = validatedAt
+        self.authenticatedAt = authenticatedAt
     }
 
     public var cookieHeader: String {
         activeCookies()
             .map(\.headerFragment)
             .joined(separator: "; ")
+    }
+
+    /// Canonical signature of the primary iCloud authentication cookies, used
+    /// to detect when Apple has rotated or issued fresh webauth tokens.
+    public var authCookieSignature: String {
+        Self.authSignature(from: activeCookies())
+    }
+
+    public static func authSignature(from cookies: [CookieData]) -> String {
+        cookies
+            .filter {
+                !$0.value.isEmpty
+                    && ($0.name.hasPrefix("X-APPLE-WEBAUTH")
+                        || $0.name == "X-APPLE-DS-WEB-SESSION-TOKEN")
+            }
+            .sorted { ($0.name, $0.domain, $0.path) < ($1.name, $1.domain, $1.path) }
+            .map { "\($0.name)=\($0.value)" }
+            .joined(separator: ";")
     }
 
     /// Cookies that may still be sent. Expired cookies are dropped, and an

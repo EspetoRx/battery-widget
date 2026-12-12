@@ -329,10 +329,13 @@ executável atual e é atualizado automaticamente se o caminho mudar.
   (cache 0600)
 ```
 
-- O login usa um `WKWebsiteDataStore` **não persistente**; os cookies são copiados para o
-  Keychain e o webview é descartado.
+- O login usa `WKWebsiteDataStore.default()` para manter o estado de navegador confiável da
+  Apple; os cookies de sessão do iCloud são salvos no Keychain.
 - A sessão é validada a cada 30 minutos ou quando o app abre. Se o Buscar responder
-  `401/421/450` (host ou token rotacionado), o app revalida e tenta de novo antes de pedir login.
+  `401/421/450` (ou se a sessão do Keychain não puder ser lida após um rebuild), o app tenta
+  revalidar e renovar a sessão silenciosamente em segundo plano usando o `WKWebsiteDataStore`
+  persistente, respeitando o limite máximo configurável de tentativas automáticas (padrão: 3)
+  e o tempo máximo opcional de retenção da sessão antes de pedir um novo login manual.
 - `refreshClient` é a mesma chamada usada pelo iCloud.com e pelo `pyicloud`; não há
   `initClient` no fluxo.
 - Bateria `-1`/ausente vira “desconhecida”, nunca `0%`.

@@ -24,6 +24,43 @@ struct SettingsView: View {
                         actions.signIn()
                     }
                 }
+
+                Picker(
+                    NSLocalizedString("Keep session", comment: "Session lifetime setting"),
+                    selection: $settings.sessionLifetimeDays
+                ) {
+                    Text(NSLocalizedString("Until Apple requires", comment: "Session lifetime option")).tag(0)
+                    Text(NSLocalizedString("30 days", comment: "Session lifetime option")).tag(30)
+                    Text(NSLocalizedString("90 days", comment: "Session lifetime option")).tag(90)
+                    Text(NSLocalizedString("180 days", comment: "Session lifetime option")).tag(180)
+                    Text(NSLocalizedString("1 year", comment: "Session lifetime option")).tag(365)
+                }
+
+                Picker(
+                    NSLocalizedString("Max auto-login attempts", comment: "Auto login threshold setting"),
+                    selection: $settings.maxAutoLoginAttempts
+                ) {
+                    Text(NSLocalizedString("1 attempt", comment: "Auto-login attempts option")).tag(1)
+                    Text(NSLocalizedString("3 attempts", comment: "Auto-login attempts option")).tag(3)
+                    Text(NSLocalizedString("5 attempts", comment: "Auto-login attempts option")).tag(5)
+                    Text(NSLocalizedString("10 attempts", comment: "Auto-login attempts option")).tag(10)
+                }
+
+                if store.loginThresholdReached {
+                    Text(
+                        "Automatic sign-in paused after reaching the maximum attempt threshold. Sign in again to reset."
+                    )
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(
+                        "Your login stays saved across computer restarts and is renewed silently in the background up to this limit."
+                    )
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             } header: {
                 Text("Account")
             }
@@ -99,7 +136,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 560)
+        .frame(width: 440, height: 640)
     }
 
     private var appVersion: String {

@@ -2,6 +2,20 @@ import Foundation
 import Security
 import os
 
+public enum SessionLoadResult: Sendable, Equatable {
+    case loaded(Session)
+    case notFound
+    case unavailable(OSStatus)
+    case decodingFailed
+}
+
+public protocol SessionStoring: Sendable {
+    func save(_ session: Session) throws
+    func load() -> Session?
+    func loadResult() -> SessionLoadResult
+    func clear()
+}
+
 public enum SessionStoreError: LocalizedError {
     case encoding(Error)
     case keychain(OSStatus)
@@ -19,7 +33,7 @@ public enum SessionStoreError: LocalizedError {
 
 /// Stores the iCloud web session (cookies + Find My service URL) in the login
 /// Keychain. No password is ever stored.
-public struct SessionStore: Sendable {
+public struct SessionStore: SessionStoring, Sendable {
     private let service: String
     private let account: String
 
@@ -101,6 +115,13 @@ public struct SessionStore: Sendable {
     }
 
     public func load() -> Session? {
+        if case .loaded(let session) = loadResult() {
+            return session
+        }
+        return nil
+    }
+
+    public func loadResult() -> SessionLoadResult {
         var query = baseQuery
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
@@ -108,17 +129,21 @@ public struct SessionStore: Sendable {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         guard status == errSecSuccess, let data = item as? Data else {
-            if status != errSecItemNotFound {
-                Self.logger.info(
-                    "keychain load returned status \(status, privacy: .public)"
-                )
+            if status == errSecItemNotFound {
+                return .notFound
             }
-            return nil
+            Self.logger.info(
+                "keychain load returned status \(status, privacy: .public)"
+            )
+            return .unavailable(status)
         }
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(Session.self, from: data)
+        guard let session = try? decoder.decode(Session.self, from: data) else {
+            return .decodingFailed
+        }
+        return .loaded(session)
     }
 
     public func clear() {

@@ -1,13 +1,15 @@
 import AppKit
 import BatteryWidgetCore
 import Combine
+import Network
 import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private let settings = AppSettings()
-    private let store = DeviceStore()
-    private let sessionStore = SessionStore()
+    private let loginPolicy: LoginPolicyStore
+    private let sessionStore: SessionStore
+    private let settings: AppSettings
+    private let store: DeviceStore
 
     private var panelController: PanelController!
     private var statusController: StatusItemController!
@@ -15,7 +17,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var refreshTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
+    private var pathMonitor: NWPathMonitor?
     private var cancellables = Set<AnyCancellable>()
+
+    override init() {
+        let loginPolicy = LoginPolicyStore()
+        let sessionStore = SessionStore()
+        self.loginPolicy = loginPolicy
+        self.sessionStore = sessionStore
+        self.settings = AppSettings(loginPolicy: loginPolicy)
+        self.store = DeviceStore(
+            sessionStore: sessionStore,
+            loginPolicy: loginPolicy
+        )
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Two copies sharing the same Keychain item will rotate Apple's session
@@ -43,31 +59,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         store.loadCache()
         panelController.show()
 
-        if store.needsLogin {
-            presentLogin()
-        } else {
-            refresh(force: true)
-        }
-
         startTicker()
         observeWake()
+        observeNetwork()
 
-        // A first-time sign-in should open the login window right away. An
-        // expired session does not: transient 421/450 responses are common and
-        // reopening the web view on every refresh made the app feel like it was
-        // constantly signing out. The panel's "Sign in" button handles that.
+        Task { @MainActor in
+            await performInitialStartupCheck()
+        }
+
+        // Only auto-open the login window for a true first-time sign-in.
+        // Returning users should never be interrupted by repeated login popups
+        // on boot or wake; the panel's "Sign in" button handles manual re-auth
+        // if silent renewal cannot recover.
         store.$needsLogin
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] needsLogin in
                 Task { @MainActor in
                     guard needsLogin, let self else { return }
-                    if self.sessionStore.load() == nil {
+                    if !self.loginPolicy.hasSignedInBefore,
+                       self.sessionStore.load() == nil,
+                       !(await SilentSessionRenewer.hasPersistentWebSession()) {
                         self.presentLogin()
                     }
                 }
             }
             .store(in: &cancellables)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        pathMonitor?.cancel()
+        pathMonitor = nil
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -79,6 +101,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if window === settingsWindow {
             settingsWindow = nil
         }
+    }
+
+    private func performInitialStartupCheck() async {
+        let hasKeychain = sessionStore.load() != nil
+        let hasPriorSignIn = loginPolicy.hasSignedInBefore
+        let hasWebSession = await SilentSessionRenewer.hasPersistentWebSession()
+
+        if !hasKeychain && !hasPriorSignIn && !hasWebSession {
+            store.markNeedsLogin()
+            presentLogin()
+            return
+        }
+
+        await store.refresh()
     }
 
     private func makeActions() -> PanelActions {
@@ -137,6 +173,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    private func observeNetwork() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in
+                guard let self,
+                      self.store.lastRefreshFailedDueToNetwork,
+                      !self.store.needsLogin,
+                      !self.store.isLoading
+                else { return }
+                try? await Task.sleep(for: .seconds(1))
+                await self.store.refresh()
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "dev.lucascarvalho.BatteryWidget.network"))
+        pathMonitor = monitor
+    }
+
     // MARK: - Login
 
     private func presentLogin() {
@@ -145,9 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        let controller = LoginWindowController(sessionStore: sessionStore) { [weak self] _ in
+        let controller = LoginWindowController(sessionStore: sessionStore) { [weak self] session in
             Task { @MainActor in
                 self?.loginController = nil
+                self?.store.didCompleteManualLogin(session: session)
                 await self?.store.refresh()
             }
         }
@@ -178,8 +233,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         store.logout()
-        WebSessionCleaner.clear()
-        presentLogin()
+        WebSessionCleaner.clear { [weak self] in
+            self?.presentLogin()
+        }
     }
 
     // MARK: - Settings

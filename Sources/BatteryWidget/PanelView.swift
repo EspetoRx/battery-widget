@@ -392,15 +392,36 @@ struct PanelView: View {
     private var signInState: some View {
         VStack(spacing: 10) {
             Spacer()
-            Image(systemName: "person.crop.circle.badge.questionmark")
+            Image(
+                systemName: store.loginThresholdReached
+                    ? "exclamationmark.lock"
+                    : "person.crop.circle.badge.questionmark"
+            )
                 .font(.system(size: 38, weight: .light))
-                .foregroundStyle(.secondary)
-            Text("Sign in to your Apple Account")
+                .foregroundStyle(store.loginThresholdReached ? Color.orange : Color.secondary)
+            Text(
+                store.loginThresholdReached
+                    ? NSLocalizedString(
+                        "Automatic sign-in limit reached",
+                        comment: "Sign-in threshold reached title"
+                    )
+                    : NSLocalizedString(
+                        "Sign in to your Apple Account",
+                        comment: "Sign-in prompt title"
+                    )
+            )
                 .font(.system(size: 13, weight: .semibold))
                 .multilineTextAlignment(.center)
             Text(
-                "BatteryWidget reads battery and location from Find My. "
-                    + "Your password is entered on Apple's website and never seen by this app."
+                store.loginThresholdReached
+                    ? NSLocalizedString(
+                        "Maximum automatic sign-in attempts reached for this account. Sign in manually to continue and reset the limit.",
+                        comment: "Sign-in threshold reached message"
+                    )
+                    : NSLocalizedString(
+                        "BatteryWidget reads battery and location from Find My. Your password is entered on Apple's website and never seen by this app.",
+                        comment: "Sign-in prompt description"
+                    )
             )
             .font(.system(size: 10))
             .foregroundStyle(.secondary)
